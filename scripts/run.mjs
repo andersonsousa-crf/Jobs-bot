@@ -23,6 +23,19 @@ const sources = {
     const d = await getJson('https://www.arbeitnow.com/api/job-board-api');
     return d.data.map(j => ({ id: 'arbeitnow:' + j.slug, source: 'Arbeitnow', title: j.title, company: j.company_name, location: j.location || '', mode: j.remote ? 'remote' : 'onsite', url: j.url, date: j.created_at * 1000, text: strip(j.description) + ' ' + (j.tags || []).join(' ') }));
   },
+  async adzuna() {
+    const { ADZUNA_APP_ID: id, ADZUNA_APP_KEY: key } = process.env;
+    if (!id || !key) return [];
+    const out = [];
+    for (const q of cfg.adzuna?.buscas || []) {
+      const d = await getJson(`https://api.adzuna.com/v1/api/jobs/br/search/1?app_id=${id}&app_key=${key}&results_per_page=50&sort_by=date&what=${encodeURIComponent(q)}`);
+      for (const j of d.results || []) {
+        const t = strip(j.title) + ' ' + strip(j.description);
+        out.push({ id: 'adzuna:' + j.id, source: 'Adzuna', title: strip(j.title), company: j.company?.display_name || '', location: j.location?.display_name || '', mode: /h[ií]brid|hybrid/i.test(t) ? 'hybrid' : /remot|home.?office/i.test(t) ? 'remote' : 'onsite', url: j.redirect_url, date: j.created, text: strip(j.description) });
+      }
+    }
+    return out;
+  },
   async gupy() {
     const out = [];
     for (const q of cfg.gupy.buscas) {
@@ -38,8 +51,12 @@ const sources = {
   }
 };
 
-const has = (s, list) => list.some(k => s.includes(k.toLowerCase()));
-const regiaoOk = j => !(j.mode === 'remote' && cfg.remotoAceitoEm?.length && j.location && j.location !== 'Remoto' && !has(j.location.toLowerCase(), cfg.remotoAceitoEm));
+const has = (s, list) => list.some(k => {
+  k = k.toLowerCase();
+  // termos curtos (ex.: "qa") exigem palavra inteira, para não casar com "Qatar"
+  return k.length <= 3 ? new RegExp('(^|[^\\p{L}\\p{N}])' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^\\p{L}\\p{N}])', 'u').test(s) : s.includes(k);
+});
+const regiaoOk = j => !(['Remotive', 'RemoteOK', 'Arbeitnow'].includes(j.source) && j.mode === 'remote' && cfg.remotoAceitoEm?.length && j.location && j.location !== 'Remoto' && !has(j.location.toLowerCase(), cfg.remotoAceitoEm));
 function match(j, text) {
   const f = cfg.filtros, title = j.title.toLowerCase(), all = (j.title + ' ' + text).toLowerCase();
   if (f.cargos?.length && !has(title, f.cargos)) return false;
