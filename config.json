@@ -7,10 +7,13 @@
     "localidades": [],
     "niveis": []
   },
+  "remotoAceitoEm": ["brazil", "brasil", "latam", "latin america", "américa latina", "worldwide", "anywhere", "global"],
+  "buscasRemoto": ["qa", "quality assurance", "test automation", "software tester"],
   "telegram": { "maxVagas": 30, "avisarSeVazio": true },
   "fontes": { "remotive": true, "remoteok": true, "arbeitnow": true, "gupy": true },
   "gupy": {
     "limitPorBusca": 50,
-    "buscas": ["analista", "assistente", "desenvolvedor", "vendedor", "atendimento", "administrativo", "logística", "operador"]
+    "paginas": 3,
+    "buscas": ["qa", "analista de testes", "qualidade", "analista", "assistente", "desenvolvedor", "vendedor", "atendimento", "administrativo", "logística", "operador"]
   }
 }
