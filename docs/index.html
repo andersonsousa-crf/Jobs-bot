@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vagas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f2f4f7;--panel:#fff;--ink:#17212b;--mut:#5a6978;--line:#dde2e8;--acc:#0b6bcb;--acc-ink:#fff;--ok:#1a7f4b;--bad:#a23b3b}
+@media (prefers-color-scheme:dark){:root{--bg:#12171d;--panel:#1a2129;--ink:#e6ebf0;--mut:#93a1af;--line:#2a343e;--acc:#5aa9f5;--acc-ink:#0b1722;--ok:#5ccb92;--bad:#e58a8a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 "Public Sans",system-ui,sans-serif}
+.wrap{max-width:1080px;margin:0 auto;padding:20px 16px 48px;display:grid;gap:20px}
+@media(min-width:860px){.wrap{grid-template-columns:240px 1fr;align-items:start}header{grid-column:1/-1}aside{position:sticky;top:16px}}
+h1{margin:0;font-size:26px;letter-spacing:-.01em}
+.sub{color:var(--mut);margin:2px 0 0}
+aside{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;display:grid;gap:10px}
+label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
+input[type=search],input[type=text],select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px}
+.chk{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:14px}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.count{color:var(--mut);margin:0 0 8px}
+ul{list-style:none;margin:0;padding:0;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+li{padding:12px 14px 12px 16px;border-bottom:1px solid var(--line);border-left:4px solid transparent}
+li:last-child{border-bottom:0}
+li.new{border-left-color:var(--acc)}
+li.s-applied{border-left-color:var(--ok)}li.s-discarded{opacity:.55}
+.t{font-weight:700;color:var(--ink);text-decoration:none}.t:hover{text-decoration:underline}
+.m{color:var(--mut);font-size:13px;margin-top:2px}
+.act{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+button{font:inherit;font-size:13px;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:6px;padding:3px 10px;cursor:pointer}
+button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+.empty{padding:28px 16px;color:var(--mut)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1>Vagas</h1><p class="sub" id="upd">Carregando…</p></header>
+<aside>
+<label>Buscar<input type="search" id="q" placeholder="cargo, empresa ou palavra"></label>
+<label>Modalidade<select id="mode"><option value="">Todas</option><option value="remote">Remoto</option><option value="hybrid">Híbrido</option><option value="onsite">Presencial</option></select></label>
+<label>Nível<select id="lvl"><option value="">Todos</option><option value="estagio">Estágio</option><option value="junior">Júnior</option><option value="pleno">Pleno</option><option value="senior">Sênior</option></select></label>
+<label>Localidade<input type="text" id="loc" placeholder="ex.: São Paulo"></label>
+<label>Fonte<select id="src"><option value="">Todas</option></select></label>
+<label>Situação<select id="st"><option value="active">Sem descartadas</option><option value="unseen">Não vistas</option><option value="applied">Candidatei</option><option value="discarded">Descartadas</option><option value="all">Todas</option></select></label>
+<label class="chk"><input type="checkbox" id="nw"> Só as novas da última busca</label>
+</aside>
+<main><p class="count" id="cnt"></p><ul id="list"></ul></main>
+</div>
+<script>
+const $=s=>document.querySelector(s), MODOS={remote:'Remoto',hybrid:'Híbrido',onsite:'Presencial'};
+let data={jobs:[]}, st={};
+try{st=JSON.parse(localStorage.getItem('vagas-status')||'{}')}catch(e){}
+const save=()=>{try{localStorage.setItem('vagas-status',JSON.stringify(st))}catch(e){}};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ago=d=>{const n=Math.floor((Date.now()-Date.parse(d))/864e5);return n<=0?'hoje':n===1?'ontem':'há '+n+' dias'};
+function render(){
+  const q=$('#q').value.toLowerCase(), loc=$('#loc').value.toLowerCase(), v=id=>$('#'+id).value;
+  const rows=data.jobs.filter(j=>{
+    const s=st[j.id]||'';
+    if(q&&!(j.title+' '+j.company+' '+j.desc).toLowerCase().includes(q))return false;
+    if(v('mode')&&j.mode!==v('mode'))return false;
+    if(v('lvl')&&j.level!==v('lvl'))return false;
+    if(loc&&j.mode!=='remote'&&!j.location.toLowerCase().includes(loc))return false;
+    if(v('src')&&j.source!==v('src'))return false;
+    if($('#nw').checked&&j.firstSeen!==data.updatedAt)return false;
+    const f=v('st');
+    return f==='all'||(f==='active'&&s!=='discarded')||(f==='unseen'&&!s)||s===f;
+  });
+  const shown=rows.slice(0,200);
+  $('#cnt').textContent=rows.length+' vagas'+(rows.length>200?' (mostrando 200)':'');
+  $('#list').innerHTML=shown.length?shown.map(j=>{const s=st[j.id]||'',nw=j.firstSeen===data.updatedAt;
+    return `<li class="${nw?'new ':''}${s?'s-'+s:''}"><a class="t" href="${esc(j.url)}" target="_blank" rel="noopener">${esc(j.title)}</a>
+<div class="m">${esc(j.company)} · ${MODOS[j.mode]}${j.location&&j.location!=='Remoto'?' · '+esc(j.location):''} · ${ago(j.date)} · ${esc(j.source)}${nw?' · nova':''}</div>
+<div class="act">${[['seen','Vista'],['applied','Candidatei'],['discarded','Descartar']].map(([k,l])=>`<button data-id="${esc(j.id)}" data-s="${k}" aria-pressed="${s===k}">${l}</button>`).join('')}</div></li>`}).join('')
+   :'<li class="empty">Nenhuma vaga com esses filtros. Limpe a busca ou troque a situação.</li>';
+}
+$('#list').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(st[b.dataset.id]===b.dataset.s)delete st[b.dataset.id];else st[b.dataset.id]=b.dataset.s;save();render()});
+document.querySelectorAll('aside input,aside select').forEach(el=>el.addEventListener('input',render));
+fetch('jobs.json').then(r=>r.json()).then(d=>{data=d;
+  [...new Set(d.jobs.map(j=>j.source))].sort().forEach(s=>$('#src').insertAdjacentHTML('beforeend',`<option>${esc(s)}</option>`));
+  $('#upd').textContent='Atualizado em '+new Date(d.updatedAt).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})+(d.errors.length?' · fontes com erro: '+d.errors.length:'');
+  render()}).catch(()=>{$('#upd').textContent='Ainda não há vagas coletadas. Rode o workflow no GitHub Actions.';$('#cnt').textContent=''});
+</script>
+</body>
+</html>

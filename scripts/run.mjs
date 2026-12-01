@@ -1,0 +1,83 @@
+import fs from 'node:fs';
+const cfg = JSON.parse(fs.readFileSync('config.json', 'utf8'));
+const OUT = 'docs/jobs.json', NOW = Date.now(), DAY = 864e5;
+const strip = h => String(h || '').replace(/<[^>]*>/g, ' ').replace(/&[#\w]+;/g, ' ').replace(/\s+/g, ' ').trim();
+const getJson = async u => { const r = await fetch(u, { headers: { 'User-Agent': 'jobs-bot/1.0' } }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
+const level = t => /est[aá]gi|intern/i.test(t) ? 'estagio' : /j[uú]nior|\bjr\b/i.test(t) ? 'junior' : /\bpleno\b|\bmid\b/i.test(t) ? 'pleno' : /s[eê]nior|\bsr\b|especialista|\blead\b/i.test(t) ? 'senior' : '';
+const MODOS = { remote: 'Remoto', hybrid: 'Híbrido', onsite: 'Presencial' };
+
+const sources = {
+  async remotive() {
+    const d = await getJson('https://remotive.com/api/remote-jobs');
+    return d.jobs.map(j => ({ id: 'remotive:' + j.id, source: 'Remotive', title: j.title, company: j.company_name, location: j.candidate_required_location || 'Remoto', mode: 'remote', url: j.url, date: j.publication_date, text: strip(j.description) }));
+  },
+  async remoteok() {
+    const d = await getJson('https://remoteok.com/api');
+    return d.filter(j => j.id && j.position).map(j => ({ id: 'remoteok:' + j.id, source: 'RemoteOK', title: j.position, company: j.company, location: j.location || 'Remoto', mode: 'remote', url: j.url, date: j.date, text: strip(j.description) + ' ' + (j.tags || []).join(' ') }));
+  },
+  async arbeitnow() {
+    const d = await getJson('https://www.arbeitnow.com/api/job-board-api');
+    return d.data.map(j => ({ id: 'arbeitnow:' + j.slug, source: 'Arbeitnow', title: j.title, company: j.company_name, location: j.location || '', mode: j.remote ? 'remote' : 'onsite', url: j.url, date: j.created_at * 1000, text: strip(j.description) + ' ' + (j.tags || []).join(' ') }));
+  },
+  async gupy() {
+    const out = [];
+    for (const q of cfg.gupy.buscas) {
+      const d = await getJson(`https://portal.api.gupy.io/api/job?jobName=${encodeURIComponent(q)}&limit=${cfg.gupy.limitPorBusca}&offset=0`);
+      for (const j of d.data) out.push({ id: 'gupy:' + j.id, source: 'Gupy', title: j.name, company: j.careerPageName, location: [j.city, j.state].filter(Boolean).join(', '), mode: j.workplaceType === 'remote' || j.isRemoteWork ? 'remote' : j.workplaceType === 'hybrid' ? 'hybrid' : 'onsite', url: j.jobUrl, date: j.publishedDate, text: strip(j.description) });
+    }
+    return out;
+  }
+};
+
+const has = (s, list) => list.some(k => s.includes(k.toLowerCase()));
+function match(j, text) {
+  const f = cfg.filtros, title = j.title.toLowerCase(), all = (j.title + ' ' + text).toLowerCase();
+  if (f.cargos?.length && !has(title, f.cargos)) return false;
+  if (f.palavrasChave?.length && !has(all, f.palavrasChave)) return false;
+  if (f.modalidades?.length && !f.modalidades.includes(j.mode)) return false;
+  if (f.niveis?.length && !f.niveis.includes(j.level)) return false;
+  if (f.localidades?.length && j.mode !== 'remote' && !has(j.location.toLowerCase(), f.localidades)) return false;
+  return true;
+}
+
+const errors = [], fetched = [];
+for (const [n, fn] of Object.entries(sources)) {
+  if (cfg.fontes?.[n] === false) continue;
+  try { fetched.push(...await fn()); } catch (e) { errors.push(`${n}: ${e.message}`); }
+}
+
+const prev = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : null;
+const old = new Map((prev?.jobs || []).map(j => [j.id, j]));
+const iso = new Date(NOW).toISOString(), seen = new Set(), fresh = [], jobs = [];
+for (const j of fetched) {
+  if (!j.id || !j.title || !j.url || seen.has(j.id)) continue;
+  seen.add(j.id);
+  const o = old.get(j.id), d = new Date(j.date);
+  const rec = { id: j.id, source: j.source, title: j.title, company: j.company || '', location: j.location || '', mode: j.mode, level: level(j.title), url: j.url, date: isNaN(d) ? iso : d.toISOString(), firstSeen: o?.firstSeen || iso, lastSeen: iso, desc: (j.text || '').slice(0, 240) };
+  jobs.push(rec);
+  if (!o && match(rec, j.text || '')) fresh.push(rec);
+}
+for (const o of old.values()) if (!seen.has(o.id) && NOW - Date.parse(o.lastSeen) < 14 * DAY) jobs.push(o);
+jobs.sort((a, b) => b.date.localeCompare(a.date));
+fs.mkdirSync('docs', { recursive: true });
+fs.writeFileSync(OUT, JSON.stringify({ updatedAt: iso, errors, jobs }));
+
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const lines = fresh.slice(0, cfg.telegram.maxVagas).map(j => `• <a href="${esc(j.url)}">${esc(j.title)}</a> — ${esc(j.company)} (${MODOS[j.mode]}${j.location && j.location !== 'Remoto' ? ', ' + esc(j.location) : ''})`);
+const resto = fresh.length - lines.length;
+const head = fresh.length ? `📋 <b>${fresh.length} vagas novas</b> (${jobs.length} no total)${prev ? '' : ' — primeira busca'}` : `📋 Nenhuma vaga nova com seus filtros hoje (${jobs.length} no total).`;
+const tail = (resto > 0 ? `\n+ ${resto} vagas na página.` : '') + (cfg.pageUrl ? `\n🔗 ${esc(cfg.pageUrl)}` : '') + (errors.length ? `\n⚠️ Fontes com erro: ${esc(errors.join('; '))}` : '');
+const chunks = []; let cur = head;
+for (const l of lines) { if ((cur + '\n' + l).length > 3800) { chunks.push(cur); cur = ''; } cur += (cur ? '\n' : '') + l; }
+chunks.push(cur + tail);
+console.log(`Coletadas: ${jobs.length} | novas nos filtros: ${fresh.length} | erros: ${errors.length}`);
+errors.forEach(e => console.log('  erro ->', e));
+
+const { TELEGRAM_TOKEN: tk, TELEGRAM_CHAT_ID: chat } = process.env;
+if (!tk || !chat) console.log('Sem TELEGRAM_TOKEN/TELEGRAM_CHAT_ID: aviso não enviado.\n' + chunks.join('\n---\n'));
+else if (fresh.length || cfg.telegram.avisarSeVazio) {
+  for (const text of chunks) {
+    const r = await fetch(`https://api.telegram.org/bot${tk}/sendMessage`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chat, text, parse_mode: 'HTML', disable_web_page_preview: true }) });
+    if (!r.ok) { console.error('Telegram falhou: HTTP ' + r.status); process.exitCode = 1; break; }
+  }
+}

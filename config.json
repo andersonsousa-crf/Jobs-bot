@@ -1,0 +1,16 @@
+{
+  "pageUrl": "",
+  "filtros": {
+    "cargos": [],
+    "palavrasChave": [],
+    "modalidades": [],
+    "localidades": [],
+    "niveis": []
+  },
+  "telegram": { "maxVagas": 30, "avisarSeVazio": true },
+  "fontes": { "remotive": true, "remoteok": true, "arbeitnow": true, "gupy": true },
+  "gupy": {
+    "limitPorBusca": 50,
+    "buscas": ["analista", "assistente", "desenvolvedor", "vendedor", "atendimento", "administrativo", "logística", "operador"]
+  }
+}
