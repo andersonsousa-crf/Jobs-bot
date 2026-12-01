@@ -8,8 +8,12 @@ const MODOS = { remote: 'Remoto', hybrid: 'Híbrido', onsite: 'Presencial' };
 
 const sources = {
   async remotive() {
-    const d = await getJson('https://remotive.com/api/remote-jobs');
-    return d.jobs.map(j => ({ id: 'remotive:' + j.id, source: 'Remotive', title: j.title, company: j.company_name, location: j.candidate_required_location || 'Remoto', mode: 'remote', url: j.url, date: j.publication_date, text: strip(j.description) }));
+    const base = 'https://remotive.com/api/remote-jobs', out = [];
+    for (const u of [base, ...(cfg.buscasRemoto || []).map(q => base + '?search=' + encodeURIComponent(q))]) {
+      const d = await getJson(u);
+      for (const j of d.jobs) out.push({ id: 'remotive:' + j.id, source: 'Remotive', title: j.title, company: j.company_name, location: j.candidate_required_location || 'Remoto', mode: 'remote', url: j.url, date: j.publication_date, text: strip(j.description) });
+    }
+    return out;
   },
   async remoteok() {
     const d = await getJson('https://remoteok.com/api');
@@ -22,14 +26,20 @@ const sources = {
   async gupy() {
     const out = [];
     for (const q of cfg.gupy.buscas) {
-      const d = await getJson(`https://portal.api.gupy.io/api/job?jobName=${encodeURIComponent(q)}&limit=${cfg.gupy.limitPorBusca}&offset=0`);
-      for (const j of d.data) out.push({ id: 'gupy:' + j.id, source: 'Gupy', title: j.name, company: j.careerPageName, location: [j.city, j.state].filter(Boolean).join(', '), mode: j.workplaceType === 'remote' || j.isRemoteWork ? 'remote' : j.workplaceType === 'hybrid' ? 'hybrid' : 'onsite', url: j.jobUrl, date: j.publishedDate, text: strip(j.description) });
+      for (let off = 0, p = 0; p < (cfg.gupy.paginas || 3); p++) {
+        const d = await getJson(`https://portal.api.gupy.io/api/v1/jobs?jobName=${encodeURIComponent(q)}&limit=${cfg.gupy.limitPorBusca}&offset=${off}`);
+        const arr = d.data || [];
+        for (const j of arr) out.push({ id: 'gupy:' + j.id, source: 'Gupy', title: j.name || j.title, company: j.careerPageName || j.company_name, location: [j.city, j.state].filter(Boolean).join(', '), mode: j.workplaceType === 'remote' || j.isRemoteWork ? 'remote' : j.workplaceType === 'hybrid' ? 'hybrid' : 'onsite', url: j.jobUrl || j.apply_url, date: j.publishedDate || j.published_date, text: strip(j.description) });
+        if (!arr.length) break;
+        off += arr.length;
+      }
     }
     return out;
   }
 };
 
 const has = (s, list) => list.some(k => s.includes(k.toLowerCase()));
+const regiaoOk = j => !(j.mode === 'remote' && cfg.remotoAceitoEm?.length && j.location && j.location !== 'Remoto' && !has(j.location.toLowerCase(), cfg.remotoAceitoEm));
 function match(j, text) {
   const f = cfg.filtros, title = j.title.toLowerCase(), all = (j.title + ' ' + text).toLowerCase();
   if (f.cargos?.length && !has(title, f.cargos)) return false;
@@ -50,14 +60,14 @@ const prev = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : nul
 const old = new Map((prev?.jobs || []).map(j => [j.id, j]));
 const iso = new Date(NOW).toISOString(), seen = new Set(), fresh = [], jobs = [];
 for (const j of fetched) {
-  if (!j.id || !j.title || !j.url || seen.has(j.id)) continue;
+  if (!j.id || !j.title || !j.url || seen.has(j.id) || !regiaoOk(j)) continue;
   seen.add(j.id);
   const o = old.get(j.id), d = new Date(j.date);
   const rec = { id: j.id, source: j.source, title: j.title, company: j.company || '', location: j.location || '', mode: j.mode, level: level(j.title), url: j.url, date: isNaN(d) ? iso : d.toISOString(), firstSeen: o?.firstSeen || iso, lastSeen: iso, desc: (j.text || '').slice(0, 240) };
   jobs.push(rec);
   if (!o && match(rec, j.text || '')) fresh.push(rec);
 }
-for (const o of old.values()) if (!seen.has(o.id) && NOW - Date.parse(o.lastSeen) < 14 * DAY) jobs.push(o);
+for (const o of old.values()) if (!seen.has(o.id) && regiaoOk(o) && NOW - Date.parse(o.lastSeen) < 14 * DAY) jobs.push(o);
 jobs.sort((a, b) => b.date.localeCompare(a.date));
 fs.mkdirSync('docs', { recursive: true });
 fs.writeFileSync(OUT, JSON.stringify({ updatedAt: iso, errors, jobs }));
