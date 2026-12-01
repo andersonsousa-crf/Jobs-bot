@@ -1,19 +1,70 @@
 {
   "pageUrl": "",
   "filtros": {
-    "cargos": [],
+    "cargos": [
+      "qa",
+      "quality assurance",
+      "qualidade de software",
+      "analista de testes",
+      "analista de teste",
+      "tester",
+      "test engineer",
+      "test analyst",
+      "teste de software",
+      "sdet",
+      "automação de testes",
+      "test automation"
+    ],
     "palavrasChave": [],
     "modalidades": [],
     "localidades": [],
     "niveis": []
   },
-  "remotoAceitoEm": ["brazil", "brasil", "latam", "latin america", "américa latina", "worldwide", "anywhere", "global"],
-  "buscasRemoto": ["qa", "quality assurance", "test automation", "software tester"],
-  "telegram": { "maxVagas": 30, "avisarSeVazio": true },
-  "fontes": { "remotive": true, "remoteok": true, "arbeitnow": true, "gupy": true },
+  "remotoAceitoEm": [
+    "brazil",
+    "brasil",
+    "latam",
+    "latin america",
+    "américa latina",
+    "worldwide",
+    "anywhere",
+    "global"
+  ],
+  "buscasRemoto": [
+    "qa",
+    "quality assurance",
+    "test automation",
+    "software tester"
+  ],
+  "telegram": {
+    "maxVagas": 30,
+    "avisarSeVazio": true
+  },
+  "fontes": {
+    "remotive": true,
+    "remoteok": true,
+    "arbeitnow": true,
+    "gupy": true,
+    "adzuna": true
+  },
+  "adzuna": {
+    "buscas": [
+      "qa",
+      "analista de testes",
+      "tester",
+      "qualidade de software",
+      "automação de testes"
+    ]
+  },
   "gupy": {
     "limitPorBusca": 50,
     "paginas": 3,
-    "buscas": ["qa", "analista de testes", "qualidade", "analista", "assistente", "desenvolvedor", "vendedor", "atendimento", "administrativo", "logística", "operador"]
+    "buscas": [
+      "qa",
+      "analista de testes",
+      "tester",
+      "qualidade de software",
+      "automação de testes"
+    ]
   }
 }
